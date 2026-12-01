@@ -37,3 +37,4 @@ form button { grid-column: span 2; }
 #news li:last-child { border-bottom: 0; }
 a { color: var(--text); }
 code { background: var(--panel); padding: 1px 4px; border-radius: 4px; }
+label.wide { grid-column: span 2; }

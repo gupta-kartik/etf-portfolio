@@ -7,6 +7,8 @@ const num = new Intl.NumberFormat('en-AU', { maximumFractionDigits: 4 });
 const money = (v) => (v == null ? '–' : aud.format(v));
 const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(2)}%`);
 const localToday = () => new Date().toLocaleDateString('en-CA');
+const sydneyToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date());
+const store = Transactions.createStore(window.localStorage);
 const signClass = (v) => (v == null || v === 0 ? '' : v > 0 ? 'pos' : 'neg');
 
 function el(tag, attrs = {}, ...children) {
@@ -65,12 +67,11 @@ function renderPortfolio(p) {
 function renderTransactions(txs) {
   const rows = txs.map((t) => el('tr', {},
     el('td', {}, t.date), el('td', {}, t.ticker), el('td', { class: t.type === 'BUY' ? 'pos' : 'neg' }, t.type),
-    el('td', {}, num.format(t.units)), el('td', {}, money(t.price)), el('td', {}, money(t.fees)),
-    el('td', {}, money(t.type === 'BUY' ? t.units * t.price + t.fees : t.units * t.price - t.fees)),
+    el('td', {}, num.format(t.units)), el('td', {}, money(t.total / t.units)), el('td', {}, money(t.total)),
     el('td', {}, el('button', { class: 'link danger', onclick: (ev) => removeTx(t, ev.currentTarget) }, 'Delete')),
   ));
   $('#txs tbody').replaceChildren(...(rows.length ? rows
-    : [el('tr', {}, el('td', { colspan: 8, class: 'muted' }, 'No transactions.'))]));
+    : [el('tr', {}, el('td', { colspan: 7, class: 'muted' }, 'No transactions.'))]));
 }
 
 async function loadNews(ticker) {
@@ -90,13 +91,28 @@ async function loadNews(ticker) {
   }
 }
 
+function showError(msg) {
+  $('#errors').textContent = msg;
+}
+
+// Renders saved transactions immediately, then fills in live prices.
 async function refresh() {
+  let txs;
   try {
-    const [txs, portfolio] = await Promise.all([api('/api/transactions'), api('/api/portfolio')]);
-    renderTransactions(txs);
-    renderPortfolio(portfolio);
+    txs = store.list();
   } catch (e) {
-    $('#errors').textContent = e.message;
+    return showError(`Could not read saved transactions: ${e.message}`);
+  }
+  renderTransactions(txs);
+  const today = sydneyToday();
+  renderPortfolio({ asOf: new Date().toISOString(), ...Calc.computePortfolio(txs, {}, today) });
+  const tickers = [...new Set(txs.map((t) => t.ticker))];
+  if (!tickers.length) return;
+  try {
+    const { asOf, quotes } = await api(`/api/quotes?tickers=${encodeURIComponent(tickers.join(','))}`);
+    renderPortfolio({ asOf, ...Calc.computePortfolio(txs, quotes, today) });
+  } catch (e) {
+    showError(`Could not load prices: ${e.message}`);
   }
 }
 
@@ -111,7 +127,7 @@ async function removeTx(t, btn) {
   btn.disabled = true;
   btn.textContent = 'Deleting…';
   try {
-    await api(`/api/transactions/${t.id}`, { method: 'DELETE' });
+    store.remove(t.id);
     $('#txs-msg').textContent = `Deleted ${t.type} ${num.format(t.units)} ${t.ticker} on ${t.date}.`;
     $('#txs-msg').className = 'msg pos';
   } catch (e) {
@@ -125,11 +141,12 @@ $('#tx-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const data = Object.fromEntries(new FormData(ev.target));
   try {
-    await api('/api/transactions', { method: 'POST', body: JSON.stringify(data) });
+    store.add(data);
     $('#form-msg').textContent = 'Added.';
     $('#form-msg').className = 'msg pos';
     ev.target.reset();
     ev.target.date.value = localToday();
+    updateTotalLabel();
     refresh();
   } catch (e) {
     $('#form-msg').textContent = e.message;
@@ -139,7 +156,7 @@ $('#tx-form').addEventListener('submit', async (ev) => {
 
 $('#import').addEventListener('click', async () => {
   try {
-    const { imported } = await api('/api/import', { method: 'POST', body: JSON.stringify({ csv: $('#csv').value }) });
+    const imported = store.addMany(Transactions.parseCsv($('#csv').value)).length;
     $('#import-msg').textContent = `Imported ${imported} transactions.`;
     $('#import-msg').className = 'msg pos';
     $('#csv').value = '';
@@ -150,6 +167,13 @@ $('#import').addEventListener('click', async () => {
   }
 });
 
+function updateTotalLabel() {
+  $('#total-label').textContent = $('#tx-form [name=type]').value === 'SELL'
+    ? 'Total sale proceeds (after any brokerages)'
+    : 'Total purchase price (including any brokerages)';
+}
+
+$('#tx-form [name=type]').addEventListener('change', updateTotalLabel);
 $('#refresh').addEventListener('click', refresh);
 document.querySelector('#tx-form [name=date]').value = localToday();
 refresh();

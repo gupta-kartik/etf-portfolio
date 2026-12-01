@@ -4,31 +4,34 @@ Australian ETF portfolio tracker. Enter your ASX ETF transactions and see:
 
 - **Overall gain/loss**: unrealised plus realised (average cost method)
 - **Day gain/loss**: today's move on units held (units bought today use their buy price)
-- **Return %**: total gain ÷ total capital invested (including brokerage)
+- **Return %**: total gain ÷ total purchase price (including brokerage)
 - **Annual return %**: money-weighted annualised return (XIRR) from your actual cash flows
 - **Latest news** for each ETF
 
-Transactions are stored in a local SQLite file (`data/portfolio.db`), so they persist across restarts.
+Transactions are saved in your browser's local storage, so they are still there when you reopen the app. The server stores nothing; it only serves the page and fetches live prices and news. Clearing your browser's site data deletes your transactions, and they don't sync between browsers or devices.
 
 ## Run
 
-Requires Node.js 22.5 or later. No `npm install` needed (zero dependencies; uses built-in `node:sqlite`).
+Requires Node.js 18 or later. No `npm install` needed (zero dependencies).
 
 ```sh
 npm start          # http://localhost:3000
 npm test
 ```
 
-Options: `PORT=4000 npm start`, `DB_PATH=/path/to/my.db npm start`.
+Option: `PORT=4000 npm start`.
 
 ## Adding transactions
 
-Use the form, or paste CSV into **Import CSV**:
+Use the form, or paste CSV into **Import CSV**. Enter the **total** amount rather than a unit price:
+
+- Buy: total purchase price, including any brokerage
+- Sell: total sale proceeds, after any brokerage
 
 ```
-date,ticker,type,units,price,fees
-2023-07-03,VAS,BUY,100,88.50,9.50
-2025-03-10,VAS,SELL,20,98.00,9.50
+date,ticker,type,units,total
+2023-07-03,VAS,BUY,100,8859.50
+2025-03-10,VAS,SELL,20,1950.50
 ```
 
 Tickers are ASX codes (`VAS`, `VGS`, `A200`; `.AX` suffix optional). Sells that exceed units held are rejected.

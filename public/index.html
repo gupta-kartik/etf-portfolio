@@ -42,16 +42,17 @@
             <select name="type"><option>BUY</option><option>SELL</option></select>
           </label>
           <label>Units <input name="units" type="number" step="any" min="0" required></label>
-          <label>Price (AUD) <input name="price" type="number" step="any" min="0" required></label>
-          <label>Brokerage (AUD) <input name="fees" type="number" step="any" min="0" value="0"></label>
+          <label class="wide"><span id="total-label">Total purchase price (including any brokerages)</span>
+            <input name="total" type="number" step="any" min="0" required placeholder="e.g. 8859.50">
+          </label>
           <button type="submit">Add</button>
           <div id="form-msg" class="msg"></div>
         </form>
       </div>
       <div>
         <h2>Import CSV</h2>
-        <p class="muted">Columns: <code>date,ticker,type,units,price,fees</code> (header optional, fees optional)</p>
-        <textarea id="csv" rows="7" placeholder="2023-07-03,VAS,BUY,100,88.50,9.50&#10;2024-02-12,VGS,BUY,50,112.30,9.50"></textarea>
+        <p class="muted">Columns: <code>date,ticker,type,units,total</code> (header optional). For a buy, total is the purchase price including brokerage; for a sell, it is the sale proceeds after brokerage.</p>
+        <textarea id="csv" rows="7" placeholder="2023-07-03,VAS,BUY,100,8859.50&#10;2024-02-12,VGS,BUY,50,5624.50"></textarea>
         <button id="import">Import</button>
         <div id="import-msg" class="msg"></div>
       </div>
@@ -61,16 +62,19 @@
       <h2>Transactions</h2>
       <div id="txs-msg" class="msg"></div>
       <table id="txs">
-        <thead><tr><th>Date</th><th>Ticker</th><th>Type</th><th>Units</th><th>Price</th><th>Fees</th><th>Total</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Ticker</th><th>Type</th><th>Units</th><th>Price per unit</th><th>Total</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
     </section>
   </main>
 
   <footer class="muted">
+    Your transactions are saved only in this browser (local storage); the server stores nothing. Clearing site data removes them.
     Prices from Yahoo Finance (may be delayed ~20 min). News from Google News. Cost base uses the average cost method.
     Annual return is money-weighted (XIRR) and can look extreme for holdings under a year old. Distributions are not included.
   </footer>
+  <script src="/lib/calc.js"></script>
+  <script src="/lib/transactions.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

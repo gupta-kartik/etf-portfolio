@@ -1,3 +1,7 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Calc = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
 
 const DAY_MS = 86400000;
@@ -52,33 +56,29 @@ function computeHolding(transactions, quote, today) {
   let costBase = 0;
   let realised = 0;
   let invested = 0;
-  let fees = 0;
   const flows = [];
   const todayBuys = [];
 
+  // t.total is the full cash amount: purchase cost incl. brokerage for BUY, net proceeds after brokerage for SELL.
   for (const t of txs) {
     const u = Number(t.units);
-    const p = Number(t.price);
-    const f = Number(t.fees || 0);
-    fees += f;
+    const total = Number(t.total);
     if (t.type === 'BUY') {
-      const cost = u * p + f;
       units += u;
-      costBase += cost;
-      invested += cost;
-      flows.push({ date: t.date, amount: -cost });
-      if (t.date === today) todayBuys.push({ units: u, price: p });
+      costBase += total;
+      invested += total;
+      flows.push({ date: t.date, amount: -total });
+      if (t.date === today) todayBuys.push({ units: u, price: total / u });
     } else if (t.type === 'SELL') {
       if (u > units + 1e-9) {
         throw new Error(`${t.ticker}: sell of ${u} units on ${t.date} exceeds ${units} units held`);
       }
-      const proceeds = u * p - f;
       const costOfSold = units > 0 ? (costBase / units) * u : 0;
-      realised += proceeds - costOfSold;
+      realised += total - costOfSold;
       costBase -= costOfSold;
       units -= u;
       if (units < 1e-9) { units = 0; costBase = 0; }
-      flows.push({ date: t.date, amount: proceeds });
+      flows.push({ date: t.date, amount: total });
     }
   }
 
@@ -108,7 +108,6 @@ function computeHolding(transactions, quote, today) {
     averageCost: units > 0 ? costBase / units : null,
     costBase,
     invested,
-    fees,
     realised,
     price,
     previousClose: prevClose,
@@ -173,4 +172,5 @@ function computePortfolio(transactions, quotes, today) {
   };
 }
 
-module.exports = { xirr, computeHolding, computePortfolio };
+return { xirr, computeHolding, computePortfolio };
+});

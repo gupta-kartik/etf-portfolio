@@ -2,8 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { xirr, computeHolding, computePortfolio } = require('../src/calc');
-const { openDb, parseCsv } = require('../src/db');
+const { xirr, computeHolding, computePortfolio } = require('../public/lib/calc');
+const { parseCsv, createStore, STORAGE_KEY } = require('../public/lib/transactions');
 const { createServer } = require('../server');
 const { parseRss } = require('../src/market');
 
@@ -20,9 +20,9 @@ test('xirr: returns null without both inflows and outflows', () => {
 
 test('computeHolding: average cost, realised and unrealised gains', () => {
   const txs = [
-    { id: 1, ticker: 'VAS', date: '2023-01-01', type: 'BUY', units: 100, price: 90, fees: 10 },
-    { id: 2, ticker: 'VAS', date: '2023-06-01', type: 'BUY', units: 100, price: 100, fees: 10 },
-    { id: 3, ticker: 'VAS', date: '2024-01-01', type: 'SELL', units: 50, price: 110, fees: 10 },
+    { id: 1, ticker: 'VAS', date: '2023-01-01', type: 'BUY', units: 100, total: 9010 },
+    { id: 2, ticker: 'VAS', date: '2023-06-01', type: 'BUY', units: 100, total: 10010 },
+    { id: 3, ticker: 'VAS', date: '2024-01-01', type: 'SELL', units: 50, total: 5490 },
   ];
   const h = computeHolding(txs, { price: 120, previousClose: 118 }, '2024-06-01');
   // Cost base 19020 for 200 units => 95.10 avg.
@@ -38,8 +38,8 @@ test('computeHolding: average cost, realised and unrealised gains', () => {
 
 test('computeHolding: units bought today use buy price for day gain', () => {
   const txs = [
-    { id: 1, ticker: 'VGS', date: '2024-01-01', type: 'BUY', units: 10, price: 100, fees: 0 },
-    { id: 2, ticker: 'VGS', date: '2024-06-01', type: 'BUY', units: 10, price: 103, fees: 0 },
+    { id: 1, ticker: 'VGS', date: '2024-01-01', type: 'BUY', units: 10, total: 1000 },
+    { id: 2, ticker: 'VGS', date: '2024-06-01', type: 'BUY', units: 10, total: 1030 },
   ];
   const h = computeHolding(txs, { price: 105, previousClose: 100 }, '2024-06-01');
   close(h.dayGain, 10 * 5 + 10 * 2);
@@ -47,14 +47,14 @@ test('computeHolding: units bought today use buy price for day gain', () => {
 
 test('computeHolding: rejects selling more than held', () => {
   assert.throws(() => computeHolding([
-    { id: 1, ticker: 'A200', date: '2024-01-01', type: 'SELL', units: 1, price: 100, fees: 0 },
+    { id: 1, ticker: 'A200', date: '2024-01-01', type: 'SELL', units: 1, total: 100 },
   ], null, '2024-06-01'), /exceeds/);
 });
 
 test('computePortfolio: aggregates holdings and handles missing quotes', () => {
   const txs = [
-    { id: 1, ticker: 'VAS', date: '2023-01-01', type: 'BUY', units: 10, price: 100, fees: 0 },
-    { id: 2, ticker: 'NDQ', date: '2023-01-01', type: 'BUY', units: 10, price: 50, fees: 0 },
+    { id: 1, ticker: 'VAS', date: '2023-01-01', type: 'BUY', units: 10, total: 1000 },
+    { id: 2, ticker: 'NDQ', date: '2023-01-01', type: 'BUY', units: 10, total: 500 },
   ];
   const p = computePortfolio(txs, { VAS: { price: 110, previousClose: 109 }, NDQ: { price: 60, previousClose: 61 } }, '2024-01-01');
   close(p.summary.marketValue, 1700);
@@ -67,12 +67,37 @@ test('computePortfolio: aggregates holdings and handles missing quotes', () => {
   assert.equal(missing.summary.totalGain, null);
 });
 
-test('parseCsv: header optional, validates rows', () => {
-  const rows = parseCsv('date,ticker,type,units,price,fees\n2024-01-02,vas.ax,buy,10,95.5,9.5\n2024-02-02,VGS,BUY,5,110');
+test('parseCsv: total amount format, header optional, validates rows', () => {
+  const rows = parseCsv('date,ticker,type,units,total\n2024-01-02,vas.ax,buy,10,964.50\n2024-02-02,VGS,SELL,5,550');
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].ticker, 'VAS');
-  assert.equal(rows[1].fees, 0);
+  assert.deepEqual(rows[0], { date: '2024-01-02', ticker: 'VAS', type: 'BUY', units: 10, total: 964.5 });
   assert.throws(() => parseCsv('2024-13-40,VAS,BUY,1,1'), /Line 1/);
+  assert.throws(() => parseCsv('2024-01-02,VAS,BUY,10,95.5,9.5'), /date,ticker,type,units,total/);
+});
+
+function memoryStorage() {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), raw: m };
+}
+
+test('store: persists to storage, rejects oversells and unsafe deletes', () => {
+  const storage = memoryStorage();
+  const store = createStore(storage);
+  const buy1 = store.add({ date: '2024-01-02', ticker: 'VAS', type: 'BUY', units: 10, total: 1000 });
+  assert.throws(() => store.add({ date: '2024-02-02', ticker: 'VAS', type: 'SELL', units: 50, total: 5000 }), /exceeds/);
+  store.addMany(parseCsv('2024-03-01,VAS,BUY,10,1100'));
+  const sell = store.add({ date: '2024-04-01', ticker: 'VAS', type: 'SELL', units: 15, total: 1800 });
+
+  // A fresh store on the same storage sees the saved data (simulates reopening the app).
+  const reopened = createStore(storage);
+  assert.equal(reopened.list().length, 3);
+  assert.equal(JSON.parse(storage.raw.get(STORAGE_KEY)).length, 3);
+
+  assert.throws(() => reopened.remove(buy1.id), /later sell/);
+  reopened.remove(sell.id);
+  reopened.remove(buy1.id);
+  assert.deepEqual(reopened.list().map((t) => t.date), ['2024-03-01']);
+  assert.throws(() => reopened.remove(999), /not found/);
 });
 
 test('parseRss: extracts items', () => {
@@ -80,45 +105,20 @@ test('parseRss: extracts items', () => {
   assert.deepEqual(parseRss(xml), [{ title: 'VAS & friends', link: 'https://ex.com/a', source: 'AFR', published: '2026-11-30T01:00:00.000Z' }]);
 });
 
-test('API: transactions persist and portfolio is computed', async (t) => {
-  const db = openDb(':memory:');
+test('API: stateless quotes and news endpoints', async (t) => {
   const fake = {
-    getQuotes: async (tickers) => Object.fromEntries(tickers.map((x) => [x, { price: 120, previousClose: 119, name: 'Fake ETF' }])),
+    getQuotes: async (tickers) => Object.fromEntries(tickers.map((x) => [x, { price: 120, previousClose: 119 }])),
     getQuote: async () => ({ name: 'Fake ETF' }),
     getNews: async () => [{ title: 'Hello', link: 'https://ex.com' }],
   };
-  const server = createServer(db, fake).listen(0);
+  const server = createServer(fake).listen(0);
   t.after(() => server.close());
   const base = `http://localhost:${server.address().port}`;
-  const post = (p, body) => fetch(base + p, { method: 'POST', body: JSON.stringify(body) });
 
-  let r = await post('/api/transactions', { date: '2024-01-02', ticker: 'VAS', type: 'BUY', units: 10, price: 100, fees: 0 });
-  assert.equal(r.status, 201);
-  r = await post('/api/transactions', { date: '2024-02-02', ticker: 'VAS', type: 'SELL', units: 50, price: 100 });
-  assert.equal(r.status, 400);
-  assert.match((await r.json()).error, /exceeds/);
-  r = await post('/api/import', { csv: '2024-03-01,VAS,BUY,10,110,0' });
-  assert.equal((await r.json()).imported, 1);
-
-  const p = await (await fetch(`${base}/api/portfolio`)).json();
-  close(p.summary.marketValue, 2400);
-  close(p.summary.totalGain, 300);
-  close(p.summary.dayGain, 20);
-
-  const txs = await (await fetch(`${base}/api/transactions`)).json();
-  assert.equal(txs.length, 2);
-  await post('/api/transactions', { date: '2024-04-01', ticker: 'VAS', type: 'SELL', units: 15, price: 120 });
-  const buy = txs.find((x) => x.date === '2024-03-01');
-  r = await fetch(`${base}/api/transactions/${buy.id}`, { method: 'DELETE' });
-  assert.equal(r.status, 400);
-  assert.match((await r.json()).error, /later sell/);
-  const sell = (await (await fetch(`${base}/api/transactions`)).json()).find((x) => x.type === 'SELL');
-  r = await fetch(`${base}/api/transactions/${sell.id}`, { method: 'DELETE' });
-  assert.equal(r.status, 200);
-  r = await fetch(`${base}/api/transactions/${txs[0].id}`, { method: 'DELETE' });
-  assert.equal(r.status, 200);
-  assert.equal((await (await fetch(`${base}/api/transactions`)).json()).length, 1);
-
+  const q = await (await fetch(`${base}/api/quotes?tickers=vas.ax,VGS,VAS`)).json();
+  assert.deepEqual(Object.keys(q.quotes), ['VAS', 'VGS']);
   const n = await (await fetch(`${base}/api/news/VAS`)).json();
   assert.equal(n.items[0].title, 'Hello');
+  assert.equal((await fetch(`${base}/api/transactions`)).status, 404);
+  assert.equal((await fetch(`${base}/lib/transactions.js`)).status, 200);
 });
