@@ -1,0 +1,13 @@
+{
+  "name": "etf-portfolio",
+  "version": "1.0.0",
+  "description": "Australian ETF portfolio tracker with persistent transactions, performance analytics, and ETF news",
+  "private": true,
+  "main": "server.js",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --experimental-sqlite --no-warnings=ExperimentalWarning server.js",
+    "test": "node --experimental-sqlite --no-warnings=ExperimentalWarning --test test/app.test.js"
+  },
+  "license": "MIT"
+}

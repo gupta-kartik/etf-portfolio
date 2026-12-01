@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASX ETF Portfolio</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>ASX ETF Portfolio</h1>
+    <div><span id="asof" class="muted"></span> <button id="refresh">Refresh</button></div>
+  </header>
+
+  <main>
+    <section id="summary" class="cards"></section>
+    <div id="errors" class="error"></div>
+
+    <section>
+      <h2>Holdings</h2>
+      <table id="holdings">
+        <thead><tr>
+          <th>ETF</th><th>Units</th><th>Avg cost</th><th>Price</th><th>Value</th>
+          <th>Day gain</th><th>Total gain</th><th>Return</th><th>Annual return</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="news-section" hidden>
+      <h2 id="news-title">News</h2>
+      <ul id="news"></ul>
+    </section>
+
+    <section class="grid">
+      <div>
+        <h2>Add transaction</h2>
+        <form id="tx-form">
+          <label>Date <input name="date" type="date" required></label>
+          <label>Ticker <input name="ticker" placeholder="VAS" required maxlength="10"></label>
+          <label>Type
+            <select name="type"><option>BUY</option><option>SELL</option></select>
+          </label>
+          <label>Units <input name="units" type="number" step="any" min="0" required></label>
+          <label>Price (AUD) <input name="price" type="number" step="any" min="0" required></label>
+          <label>Brokerage (AUD) <input name="fees" type="number" step="any" min="0" value="0"></label>
+          <button type="submit">Add</button>
+          <div id="form-msg" class="msg"></div>
+        </form>
+      </div>
+      <div>
+        <h2>Import CSV</h2>
+        <p class="muted">Columns: <code>date,ticker,type,units,price,fees</code> (header optional, fees optional)</p>
+        <textarea id="csv" rows="7" placeholder="2023-07-03,VAS,BUY,100,88.50,9.50&#10;2024-02-12,VGS,BUY,50,112.30,9.50"></textarea>
+        <button id="import">Import</button>
+        <div id="import-msg" class="msg"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Transactions</h2>
+      <table id="txs">
+        <thead><tr><th>Date</th><th>Ticker</th><th>Type</th><th>Units</th><th>Price</th><th>Fees</th><th>Total</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer class="muted">
+    Prices from Yahoo Finance (may be delayed ~20 min). News from Google News. Cost base uses the average cost method.
+    Annual return is money-weighted (XIRR) and can look extreme for holdings under a year old. Distributions are not included.
+  </footer>
+  <script src="/app.js"></script>
+</body>
+</html>
