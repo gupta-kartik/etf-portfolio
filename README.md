@@ -38,6 +38,15 @@ The workflow runs on every push to `main`, every 15 minutes during ASX trading h
 
 If a provider request fails during a build, the last good value from the live site is reused (quotes up to 24 hours old). If fewer than half the quotes load, the build fails and the current site stays up.
 
+### Moving your transactions to the hosted site
+
+Browser storage is tied to the site's address, so transactions entered at `http://localhost:3000` (or any other preview) don't appear on the GitHub Pages site automatically, and vice versa. To move them:
+
+1. Open the old copy and click **Export CSV** (it downloads a file and also shows the CSV in the import box).
+2. Open the hosted site, paste the CSV into **Import CSV** and click **Import**.
+
+The old copy keeps its data until you clear it. Import adds rows, so import into an empty ledger to avoid duplicates.
+
 To build the static site locally: `node scripts/build-pages.js`, then serve `dist/`.
 
 ## Adding transactions

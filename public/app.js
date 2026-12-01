@@ -162,6 +162,22 @@ $('#import').addEventListener('click', async () => {
   }
 });
 
+// Downloads a CSV and also shows it in the box, in case downloads are blocked (e.g. embedded browsers).
+$('#export').addEventListener('click', () => {
+  try {
+    const txs = store.list();
+    const csv = Transactions.toCsv(txs);
+    $('#csv').value = csv;
+    const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `etf-transactions-${localToday()}.csv` });
+    document.body.append(a); a.click(); a.remove();
+    $('#import-msg').textContent = `Exported ${txs.length} transactions. The CSV is also shown above; import it on another site or browser.`;
+    $('#import-msg').className = 'msg pos';
+  } catch (e) {
+    $('#import-msg').textContent = `Export failed: ${e.message}`;
+    $('#import-msg').className = 'msg neg';
+  }
+});
+
 function updateTotalLabel() {
   $('#total-label').textContent = $('#tx-form [name=type]').value === 'SELL'
     ? 'Total sale proceeds (after any brokerages)'

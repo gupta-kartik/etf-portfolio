@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { xirr, computeHolding, computePortfolio } = require('../public/lib/calc');
-const { parseCsv, createStore, STORAGE_KEY } = require('../public/lib/transactions');
+const { parseCsv, toCsv, createStore, STORAGE_KEY } = require('../public/lib/transactions');
 const { createServer } = require('../server');
 const { parseRss } = require('../src/market');
 const { createDataSource } = require('../public/lib/data');
@@ -161,4 +161,12 @@ test('buildSnapshot: reuses recent previous data when a provider fails', async (
   assert.deepEqual(s.news.VGS.items, [{ title: 'VGS' }]);
   assert.equal(s.news.VAS.fetchedAt, '2026-11-30T00:00:00Z');
   assert.deepEqual(s.failed, ['OLD: 429']);
+});
+
+test('toCsv: export round-trips through parseCsv, oldest first', () => {
+  const store = createStore(memoryStorage());
+  store.addMany(parseCsv('2024-01-02,VAS,BUY,10,964.5\n2024-03-01,VAS,SELL,4,450\n2023-05-05,VGS,BUY,2.5,250'));
+  const csv = toCsv(store.list());
+  assert.equal(csv.split('\n')[1], '2023-05-05,VGS,BUY,2.5,250');
+  assert.deepEqual(parseCsv(csv), parseCsv('2023-05-05,VGS,BUY,2.5,250\n2024-01-02,VAS,BUY,10,964.5\n2024-03-01,VAS,SELL,4,450'));
 });

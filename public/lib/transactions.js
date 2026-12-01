@@ -47,6 +47,13 @@
     return out;
   }
 
+  // Inverse of parseCsv, oldest first, so an export can be imported on another site or browser.
+  function toCsv(txs) {
+    const rows = [...txs].sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1))
+      .map((t) => [t.date, t.ticker, t.type, t.units, t.total].join(','));
+    return ['date,ticker,type,units,total', ...rows].join('\n') + '\n';
+  }
+
   function sorted(txs) {
     return [...txs].sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1));
   }
@@ -102,5 +109,5 @@
     };
   }
 
-  return { STORAGE_KEY, normaliseTicker, validate, parseCsv, createStore };
+  return { STORAGE_KEY, normaliseTicker, validate, parseCsv, toCsv, createStore };
 });
