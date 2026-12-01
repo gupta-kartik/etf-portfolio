@@ -42,5 +42,21 @@
     };
   }
 
-  return { createDataSource };
+  // Freshness of the quotes for the given tickers. A quote is "stale" when it wasn't
+  // refreshed in the latest update (the build reused it after a provider failure).
+  function quoteFreshness(asOf, quotes, tickers, staleAfterMs = 30 * 60 * 1000) {
+    const times = {};
+    for (const t of tickers) {
+      const q = quotes[t];
+      if (q && !q.error) times[t] = new Date(q.fetchedAt || asOf).getTime();
+    }
+    const values = Object.values(times);
+    if (!values.length) return { oldest: null, stale: [] };
+    const latest = new Date(asOf).getTime() || Math.max(...values);
+    const stale = Object.keys(times).filter((t) => latest - times[t] > staleAfterMs)
+      .map((t) => ({ ticker: t, fetchedAt: new Date(times[t]).toISOString() }));
+    return { oldest: new Date(Math.min(...values)).toISOString(), stale };
+  }
+
+  return { createDataSource, quoteFreshness };
 });

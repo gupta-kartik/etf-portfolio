@@ -6,7 +6,8 @@ const { xirr, computeHolding, computePortfolio } = require('../public/lib/calc')
 const { parseCsv, toCsv, createStore, STORAGE_KEY } = require('../public/lib/transactions');
 const { createServer } = require('../server');
 const { parseRss } = require('../src/market');
-const { createDataSource } = require('../public/lib/data');
+const { createDataSource, quoteFreshness } = require('../public/lib/data');
+const { latestReportUrl, parseEtpList } = require('../scripts/asx-etps');
 const { buildSnapshot } = require('../scripts/build-pages');
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -169,4 +170,51 @@ test('toCsv: export round-trips through parseCsv, oldest first', () => {
   const csv = toCsv(store.list());
   assert.equal(csv.split('\n')[1], '2023-05-05,VGS,BUY,2.5,250');
   assert.deepEqual(parseCsv(csv), parseCsv('2023-05-05,VGS,BUY,2.5,250\n2024-01-02,VAS,BUY,10,964.5\n2024-03-01,VAS,SELL,4,450'));
+});
+
+test('quoteFreshness reports the oldest fetch and quotes reused from an earlier update', () => {
+  const asOf = '2026-11-27T03:00:00.000Z';
+  const quotes = {
+    VAS: { price: 1, fetchedAt: asOf },
+    VGS: { price: 1, fetchedAt: '2026-11-26T22:00:00.000Z' },
+    V500: { error: 'missing' },
+  };
+  const f = quoteFreshness(asOf, quotes, ['VAS', 'VGS', 'V500']);
+  assert.equal(f.oldest, '2026-11-26T22:00:00.000Z');
+  assert.deepEqual(f.stale, [{ ticker: 'VGS', fetchedAt: '2026-11-26T22:00:00.000Z' }]);
+  assert.deepEqual(quoteFreshness(asOf, quotes, ['VAS']).stale, []);
+  assert.deepEqual(quoteFreshness(asOf, quotes, ['V500']), { oldest: null, stale: [] });
+  // Server mode quotes have no fetchedAt; they are as fresh as the response.
+  assert.deepEqual(quoteFreshness(asOf, { VAS: { price: 1 } }, ['VAS']), { oldest: asOf, stale: [] });
+});
+
+test('latestReportUrl picks the newest monthly ASX investment products report', () => {
+  const base = '/content/dam/asx/issuers/asx-investment-products-reports';
+  const html = `<a href="${base}/2025/excel/asx-investment-products-dec-2025-abs.xlsx">
+    <a href="${base}/2026/excel/asx-investment-products-july-2026-abs.xlsx">
+    <a href="${base}/2026/excel/asx-investment-products-oct-2026-abs.xlsx">
+    <a href="${base}/2026/excel/asx-investment-products-feb-2026-abs.xlsx">`;
+  assert.equal(latestReportUrl(html), `https://www.asx.com.au${base}/2026/excel/asx-investment-products-oct-2026-abs.xlsx`);
+  assert.throws(() => latestReportUrl('<html></html>'), /No investment products report/);
+});
+
+test('parseEtpList reads codes from the Spotlight ETP List sheet and skips category rows', () => {
+  const strings = ['Equity - Australia', 'VAS', 'ETF', 'Vanguard', 'Vanguard Australian Shares Index ETF', 'GMVW', 'Complex', 'VanEck', 'Geared &amp; Co'];
+  const row = (n, cells) => `<row r="${n}">${cells}</row>`;
+  const s = (col, n, i) => `<c r="${col}${n}" t="s"><v>${i}</v></c>`;
+  const rows = [row(11, s('B', 11, 0))];
+  for (let i = 0; i < 100; i++) rows.push(row(20 + i, `<c r="B${20 + i}"><v>${100 + i}</v></c><c r="C${20 + i}"><v>x</v></c>`));
+  rows.push(row(12, s('B', 12, 1) + s('C', 12, 2) + s('D', 12, 3) + s('E', 12, 4)));
+  rows.push(row(13, s('B', 13, 5) + s('C', 13, 6) + s('D', 13, 7) + s('E', 13, 8)));
+  const files = {
+    'xl/workbook.xml': '<sheets><sheet name="Summary" sheetId="1" r:id="rId1"/><sheet name="Spotlight ETP List" sheetId="3" r:id="rId3"/></sheets>',
+    'xl/_rels/workbook.xml.rels': '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId3" Target="worksheets/sheet3.xml"/>',
+    'xl/sharedStrings.xml': strings.map((t) => `<si><t>${t}</t></si>`).join(''),
+    'xl/worksheets/sheet3.xml': `<sheetData>${rows.join('')}</sheetData>`,
+  };
+  const etps = parseEtpList(files);
+  assert.deepEqual(etps.VAS, { name: 'Vanguard Australian Shares Index ETF', issuer: 'Vanguard', type: 'ETF' });
+  assert.deepEqual(etps.GMVW, { name: 'Geared & Co', issuer: 'VanEck', type: 'Complex' });
+  assert.equal(etps['Equity - Australia'], undefined);
+  assert.equal(Object.keys(etps).length, 102);
 });

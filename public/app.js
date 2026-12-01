@@ -31,7 +31,10 @@ function card(label, value, sub, cls) {
 
 function renderPortfolio(p) {
   const s = p.summary;
-  $('#asof').textContent = `Updated ${new Date(p.asOf).toLocaleTimeString('en-AU')}`;
+  const when = (iso) => new Date(iso).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' });
+  const held = p.holdings.map((h) => h.ticker);
+  const fresh = DataSource.quoteFreshness(p.asOf, p.quotes || {}, held);
+  $('#asof').textContent = fresh.oldest ? `Prices fetched ${when(fresh.oldest)}` : '';
   $('#summary').replaceChildren(
     card('Market value', money(s.marketValue), `Cost base ${money(s.costBase)}`),
     card('Overall gain/loss', money(s.totalGain), `Unrealised ${money(s.unrealised)} · Realised ${money(s.realised)}`, signClass(s.totalGain)),
@@ -41,7 +44,8 @@ function renderPortfolio(p) {
   );
 
   const quoteErrors = p.holdings.filter((h) => h.quoteError).map((h) => `${h.ticker}: ${h.quoteError}`);
-  $('#errors').textContent = [...p.errors, ...quoteErrors].join(' · ');
+  const staleNotes = fresh.stale.map((x) => `${x.ticker}: price not refreshed since ${when(x.fetchedAt)}`);
+  $('#errors').textContent = [...p.errors, ...quoteErrors, ...staleNotes].join(' · ');
 
   const rows = p.holdings.map((h) => el('tr', {},
     el('td', {}, el('strong', {}, h.ticker), el('div', { class: 'muted small' }, h.name || '')),
@@ -75,8 +79,9 @@ async function loadNews(ticker) {
   $('#news').replaceChildren(el('li', { class: 'muted' }, 'Loading…'));
   $('#news-section').scrollIntoView({ behavior: 'smooth' });
   try {
-    const { name, items } = await data.news(ticker);
+    const { name, items, fetchedAt } = await data.news(ticker);
     if (name) $('#news-title').textContent = `Latest news: ${ticker} (${name})`;
+    if (fetchedAt) $('#news-title').append(el('span', { class: 'muted small' }, ` · fetched ${new Date(fetchedAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })}`));
     $('#news').replaceChildren(...(items.length ? items.map((n) => el('li', {},
       el('a', { href: n.link, target: '_blank', rel: 'noopener noreferrer' }, n.title),
       el('div', { class: 'muted small' }, [n.source, n.published && new Date(n.published).toLocaleDateString('en-AU')].filter(Boolean).join(' · ')),
@@ -105,7 +110,7 @@ async function refresh() {
   if (!tickers.length) return;
   try {
     const { asOf, quotes } = await data.quotes(tickers);
-    renderPortfolio({ asOf, ...Calc.computePortfolio(txs, quotes, today) });
+    renderPortfolio({ asOf, quotes, ...Calc.computePortfolio(txs, quotes, today) });
   } catch (e) {
     showError(`Could not load prices: ${e.message}`);
   }

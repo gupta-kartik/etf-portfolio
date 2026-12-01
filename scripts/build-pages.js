@@ -1,10 +1,11 @@
 'use strict';
 
 // Builds the static GitHub Pages site into dist/: the browser app plus JSON snapshots
-// of quotes and news for the ETFs in etfs.json. Transactions are never involved.
+// of quotes and news for every ASX exchange-traded product. Transactions are never involved.
 const fs = require('node:fs');
 const path = require('node:path');
 const market = require('../src/market');
+const asx = require('./asx-etps');
 
 const ROOT = path.join(__dirname, '..');
 const QUOTE_MAX_AGE = 24 * 60 * 60 * 1000;
@@ -70,7 +71,16 @@ function copyDir(src, dest) {
 
 async function main() {
   const out = path.join(ROOT, 'dist');
-  const tickers = JSON.parse(fs.readFileSync(path.join(ROOT, 'etfs.json'), 'utf8'));
+  const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'etfs.json'), 'utf8'));
+  let listed = [];
+  try {
+    const r = await asx.fetchEtps();
+    listed = Object.keys(r.etps);
+    console.log(`ASX list: ${listed.length} products from ${r.url}`);
+  } catch (e) {
+    console.log(`ASX list unavailable (${e.message}); using etfs.json only`);
+  }
+  const tickers = [...new Set([...seed, ...listed])].sort();
   const prev = previousFrom(process.env.PREVIOUS_SITE_URL);
   if (prev.load) prev.quotes = await prev.load();
 

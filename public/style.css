@@ -36,5 +36,6 @@ form button { grid-column: span 2; }
 #news li { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 #news li:last-child { border-bottom: 0; }
 a { color: var(--text); }
+#news a { text-decoration: none; }
 code { background: var(--panel); padding: 1px 4px; border-radius: 4px; }
 label.wide { grid-column: span 2; }

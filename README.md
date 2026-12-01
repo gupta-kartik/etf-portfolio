@@ -8,7 +8,7 @@ Australian ETF portfolio tracker. Enter your ASX ETF transactions and see:
 - **Annual return %**: money-weighted annualised return (XIRR) from your actual cash flows
 - **Latest news** for each ETF
 
-Transactions are saved in your browser's local storage, so they are still there when you reopen the app. They are never uploaded: neither the hosted site nor the local server stores them. Only ticker codes are used to look up prices and news. Clearing your browser's site data deletes your transactions, and they don't sync between browsers or devices.
+Transactions are saved in your browser's local storage, so they are still there when you reopen the app. They are never uploaded: neither the hosted site nor the local server stores them. Prices and news are looked up by ticker code only: the local server sends tickers to Yahoo and Google News, and the hosted site loads per-ticker files from GitHub Pages (so GitHub sees which ticker's news you open), but the browser never contacts Yahoo or Google itself. Clearing your browser's site data deletes your transactions, and they don't sync between browsers or devices.
 
 ## Run
 
@@ -27,25 +27,36 @@ Live at **https://gupta-kartik.github.io/etf-portfolio/**.
 
 GitHub Pages only serves static files, so it can't run the Node price and news endpoints, and browsers can't call Yahoo or Google News directly because of CORS. Instead, the workflow in `.github/workflows/pages.yml` runs `scripts/build-pages.js`, which:
 
-- fetches quotes and news for every ticker in `etfs.json` and writes them to `data/quotes.json` and `data/news/<TICKER>.json`
+- gets the full list of ASX exchange-traded products (ETFs, active, complex and structured products; about 480 codes, including every Betashares and Vanguard fund) from the ASX monthly [Investment Products report](https://www.asx.com.au/issuers/investment-products/asx-investment-products-monthly-report), merged with `etfs.json` as a fallback
+- fetches quotes and news for each one and writes them to `data/quotes.json` and `data/news/<TICKER>.json`
 - publishes those files with the app (`dist/`), so the browser reads them from the same site
 
-The workflow runs on every push to `main`, every 15 minutes during ASX trading hours (Mon to Fri), once each weekday evening, and on demand (**Actions → Deploy to GitHub Pages → Run workflow**). So on the hosted site:
+### How often quotes are updated
 
-- prices can be up to about 35 minutes old (Yahoo's delay plus the refresh interval), and GitHub can delay scheduled runs
-- news is refreshed about every 3 hours
-- only ETFs listed in `etfs.json` have prices and news. To add one, add its ASX code to `etfs.json` and push to `main`.
+The workflow refreshes quotes:
 
-If a provider request fails during a build, the last good value from the live site is reused (quotes up to 24 hours old). If fewer than half the quotes load, the build fails and the current site stays up.
+- every 15 minutes during ASX trading hours, Monday to Friday (10:00 to about 17:45 Sydney time in daylight saving; the schedule is in UTC, so it runs 9:00 to 16:45 in winter)
+- once each weekday evening (after the close)
+- on every push to `main`, and on demand (**Actions → Deploy to GitHub Pages → Run workflow**)
+
+There are no updates on weekends. Yahoo's prices are about 20 minutes delayed, and GitHub often starts scheduled runs late (sometimes by 30 minutes or more), so during trading hours a price is typically 20 to 50 minutes old. The header shows when the prices you hold were fetched. News is refreshed about every 3 hours.
+
+If a provider request fails during a build, the last good quote is reused for up to 24 hours, and the page marks it as "price not refreshed since …". If fewer than half the quotes load, the build fails and the current site stays up. A handful of ASX products have no Yahoo quote (mostly the `ETPM*` and `*AI` codes); they show as "not in this site's ETF price list". Codes listed after the latest monthly report appear once the next report is out, or sooner if you add them to `etfs.json`.
 
 ### Moving your transactions to the hosted site
 
 Browser storage is tied to the site's address, so transactions entered at `http://localhost:3000` (or any other preview) don't appear on the GitHub Pages site automatically, and vice versa. To move them:
 
-1. Open the old copy and click **Export CSV** (it downloads a file and also shows the CSV in the import box).
+1. Get a CSV from the old copy:
+   - **If it has an Export CSV button**, click it (it downloads a file and also shows the CSV in the import box).
+   - **If it doesn't** (copies from before this feature): stop that server, update the code (`git pull`) and start it again **on the same port** (for example `PORT=3917 npm start`). Your transactions are still there, because they live in the browser for that address, not on the server. Then click **Export CSV**.
+   - Or, without restarting, open the browser console on the old page and run this read-only snippet. It prints the CSV and changes nothing:
+     ```js
+     console.log('date,ticker,type,units,total\n' + JSON.parse(localStorage.getItem('etf-portfolio.transactions.v1') || '[]').sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).map((t) => [t.date, t.ticker, t.type, t.units, t.total].join(',')).join('\n'))
+     ```
 2. Open the hosted site, paste the CSV into **Import CSV** and click **Import**.
 
-The old copy keeps its data until you clear it. Import adds rows, so import into an empty ledger to avoid duplicates.
+The old copy keeps its data until you clear it. Import adds rows, so import into an empty ledger to avoid duplicates. Don't use "Clear site data" on `gupta-kartik.github.io`: that address is shared by all of this account's GitHub Pages sites.
 
 To build the static site locally: `node scripts/build-pages.js`, then serve `dist/`.
 
