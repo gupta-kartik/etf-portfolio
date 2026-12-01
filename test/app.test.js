@@ -6,7 +6,7 @@ const { xirr, computeHolding, computePortfolio } = require('../public/lib/calc')
 const { parseCsv, toCsv, createStore, STORAGE_KEY } = require('../public/lib/transactions');
 const { createServer } = require('../server');
 const { parseRss } = require('../src/market');
-const { createDataSource, quoteFreshness } = require('../public/lib/data');
+const { createDataSource, quoteFreshness, freshnessLabel } = require('../public/lib/data');
 const { latestReportUrl, parseEtpList } = require('../scripts/asx-etps');
 const { buildSnapshot } = require('../scripts/build-pages');
 
@@ -181,11 +181,23 @@ test('quoteFreshness reports the oldest fetch and quotes reused from an earlier 
   };
   const f = quoteFreshness(asOf, quotes, ['VAS', 'VGS', 'V500']);
   assert.equal(f.oldest, '2026-11-26T22:00:00.000Z');
+  assert.deepEqual(f.missing, ['V500']);
   assert.deepEqual(f.stale, [{ ticker: 'VGS', fetchedAt: '2026-11-26T22:00:00.000Z' }]);
   assert.deepEqual(quoteFreshness(asOf, quotes, ['VAS']).stale, []);
-  assert.deepEqual(quoteFreshness(asOf, quotes, ['V500']), { oldest: null, stale: [] });
+  assert.deepEqual(quoteFreshness(asOf, quotes, ['V500']), { oldest: null, stale: [], missing: ['V500'] });
+  assert.deepEqual(quoteFreshness(asOf, quotes, ['ZZZ']).missing, ['ZZZ']);
   // Server mode quotes have no fetchedAt; they are as fresh as the response.
-  assert.deepEqual(quoteFreshness(asOf, { VAS: { price: 1 } }, ['VAS']), { oldest: asOf, stale: [] });
+  assert.deepEqual(quoteFreshness(asOf, { VAS: { price: 1 } }, ['VAS']), { oldest: asOf, stale: [], missing: [] });
+});
+
+test('freshnessLabel shows fetch time, stale and missing prices in the header', () => {
+  const fmt = (iso) => iso.slice(0, 16);
+  const asOf = '2026-11-27T03:00:00.000Z';
+  const quotes = { VAS: { price: 1, fetchedAt: asOf }, VGS: { price: 1, fetchedAt: '2026-11-26T22:00:00.000Z' }, V500: { error: 'x' } };
+  assert.equal(freshnessLabel(quoteFreshness(asOf, quotes, ['VAS', 'VGS', 'V500']), fmt),
+    'Prices fetched 2026-11-26T22:00 · Not refreshed: VGS · No price: V500');
+  assert.equal(freshnessLabel(quoteFreshness(asOf, quotes, ['V500']), fmt), 'No price: V500');
+  assert.equal(freshnessLabel(quoteFreshness(asOf, quotes, ['VAS']), fmt), 'Prices fetched 2026-11-27T03:00');
 });
 
 test('latestReportUrl picks the newest monthly ASX investment products report', () => {

@@ -44,19 +44,31 @@
 
   // Freshness of the quotes for the given tickers. A quote is "stale" when it wasn't
   // refreshed in the latest update (the build reused it after a provider failure).
+  // "missing" lists tickers with no usable price at all.
   function quoteFreshness(asOf, quotes, tickers, staleAfterMs = 30 * 60 * 1000) {
     const times = {};
+    const missing = [];
     for (const t of tickers) {
       const q = quotes[t];
-      if (q && !q.error) times[t] = new Date(q.fetchedAt || asOf).getTime();
+      if (q && !q.error && Number.isFinite(q.price)) times[t] = new Date(q.fetchedAt || asOf).getTime();
+      else missing.push(t);
     }
     const values = Object.values(times);
-    if (!values.length) return { oldest: null, stale: [] };
+    if (!values.length) return { oldest: null, stale: [], missing };
     const latest = new Date(asOf).getTime() || Math.max(...values);
     const stale = Object.keys(times).filter((t) => latest - times[t] > staleAfterMs)
       .map((t) => ({ ticker: t, fetchedAt: new Date(times[t]).toISOString() }));
-    return { oldest: new Date(Math.min(...values)).toISOString(), stale };
+    return { oldest: new Date(Math.min(...values)).toISOString(), stale, missing };
   }
 
-  return { createDataSource, quoteFreshness };
+  // Header text for the price status, e.g. "Prices fetched 1 Dec 2026, 2:45 pm · No price: V500".
+  function freshnessLabel(fresh, fmt) {
+    const parts = [];
+    if (fresh.oldest) parts.push(`Prices fetched ${fmt(fresh.oldest)}`);
+    if (fresh.stale.length) parts.push(`Not refreshed: ${fresh.stale.map((x) => x.ticker).join(', ')}`);
+    if (fresh.missing.length) parts.push(`No price: ${fresh.missing.join(', ')}`);
+    return parts.join(' · ');
+  }
+
+  return { createDataSource, quoteFreshness, freshnessLabel };
 });

@@ -33,8 +33,9 @@ function renderPortfolio(p) {
   const s = p.summary;
   const when = (iso) => new Date(iso).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' });
   const held = p.holdings.map((h) => h.ticker);
-  const fresh = DataSource.quoteFreshness(p.asOf, p.quotes || {}, held);
-  $('#asof').textContent = fresh.oldest ? `Prices fetched ${when(fresh.oldest)}` : '';
+  const fresh = p.quotes ? DataSource.quoteFreshness(p.asOf, p.quotes, held) : { oldest: null, stale: [], missing: [] };
+  $('#asof').textContent = p.quotes ? DataSource.freshnessLabel(fresh, when) : held.length ? 'Loading prices…' : '';
+  $('#asof').className = fresh.stale.length || fresh.missing.length ? 'neg' : 'muted';
   $('#summary').replaceChildren(
     card('Market value', money(s.marketValue), `Cost base ${money(s.costBase)}`),
     card('Overall gain/loss', money(s.totalGain), `Unrealised ${money(s.unrealised)} · Realised ${money(s.realised)}`, signClass(s.totalGain)),
@@ -51,7 +52,7 @@ function renderPortfolio(p) {
     el('td', {}, el('strong', {}, h.ticker), el('div', { class: 'muted small' }, h.name || '')),
     el('td', {}, num.format(h.units)),
     el('td', {}, money(h.averageCost)),
-    el('td', {}, money(h.price)),
+    el('td', {}, fresh.missing.includes(h.ticker) ? el('span', { class: 'neg small' }, 'unavailable') : money(h.price)),
     el('td', {}, money(h.marketValue)),
     el('td', { class: signClass(h.dayGain) }, money(h.dayGain), el('div', { class: 'small' }, pct(h.dayGainPct))),
     el('td', { class: signClass(h.totalGain) }, money(h.totalGain)),
