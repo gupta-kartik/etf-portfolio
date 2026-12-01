@@ -22,12 +22,7 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error || res.statusText);
-  return body;
-}
+const data = DataSource.createDataSource(window.fetch.bind(window), document.documentElement.dataset.source);
 
 function card(label, value, sub, cls) {
   return el('div', { class: 'card' }, el('div', { class: 'label' }, label),
@@ -80,7 +75,7 @@ async function loadNews(ticker) {
   $('#news').replaceChildren(el('li', { class: 'muted' }, 'Loading…'));
   $('#news-section').scrollIntoView({ behavior: 'smooth' });
   try {
-    const { name, items } = await api(`/api/news/${encodeURIComponent(ticker)}`);
+    const { name, items } = await data.news(ticker);
     if (name) $('#news-title').textContent = `Latest news: ${ticker} (${name})`;
     $('#news').replaceChildren(...(items.length ? items.map((n) => el('li', {},
       el('a', { href: n.link, target: '_blank', rel: 'noopener noreferrer' }, n.title),
@@ -109,7 +104,7 @@ async function refresh() {
   const tickers = [...new Set(txs.map((t) => t.ticker))];
   if (!tickers.length) return;
   try {
-    const { asOf, quotes } = await api(`/api/quotes?tickers=${encodeURIComponent(tickers.join(','))}`);
+    const { asOf, quotes } = await data.quotes(tickers);
     renderPortfolio({ asOf, ...Calc.computePortfolio(txs, quotes, today) });
   } catch (e) {
     showError(`Could not load prices: ${e.message}`);

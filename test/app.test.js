@@ -6,6 +6,8 @@ const { xirr, computeHolding, computePortfolio } = require('../public/lib/calc')
 const { parseCsv, createStore, STORAGE_KEY } = require('../public/lib/transactions');
 const { createServer } = require('../server');
 const { parseRss } = require('../src/market');
+const { createDataSource } = require('../public/lib/data');
+const { buildSnapshot } = require('../scripts/build-pages');
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -121,4 +123,42 @@ test('API: stateless quotes and news endpoints', async (t) => {
   assert.equal(n.items[0].title, 'Hello');
   assert.equal((await fetch(`${base}/api/transactions`)).status, 404);
   assert.equal((await fetch(`${base}/lib/transactions.js`)).status, 200);
+});
+
+test('static data source: reads relative snapshots and reports unsupported tickers', async () => {
+  const files = {
+    'data/quotes.json': { asOf: 'T', quotes: { VAS: { price: 100, previousClose: 99 } } },
+    'data/news/VAS.json': { ticker: 'VAS', items: [{ title: 'Hi' }] },
+  };
+  const urls = [];
+  const fakeFetch = async (url) => {
+    urls.push(url);
+    return files[url] ? { ok: true, json: async () => files[url] } : { ok: false, status: 404, json: async () => { throw new Error('html'); } };
+  };
+  const ds = createDataSource(fakeFetch, 'static');
+  const q = await ds.quotes(['VAS', 'ZZZ']);
+  assert.equal(q.quotes.VAS.price, 100);
+  assert.match(q.quotes.ZZZ.error, /not in this site/);
+  assert.equal((await ds.news('VAS')).items[0].title, 'Hi');
+  await assert.rejects(ds.news('ZZZ'), /No news available for ZZZ/);
+  assert.ok(urls.every((u) => !u.startsWith('/')));
+});
+
+test('buildSnapshot: reuses recent previous data when a provider fails', async () => {
+  const now = new Date('2026-12-01T03:00:00Z');
+  const deps = {
+    getQuote: async (t) => { if (t !== 'VAS') throw new Error('429'); return { name: `${t} ETF`, price: 1 }; },
+    getNews: async (t) => { if (t === 'VAS') throw new Error('down'); return [{ title: t }]; },
+  };
+  const previous = {
+    quotes: { quotes: { VGS: { price: 2, fetchedAt: '2026-12-01T02:00:00Z' }, OLD: { price: 3, fetchedAt: '2026-11-01T00:00:00Z' } } },
+    news: async (t) => (t === 'VAS' ? { ticker: 'VAS', items: [], fetchedAt: '2026-11-30T00:00:00Z' } : null),
+  };
+  const s = await buildSnapshot(['VAS', 'VGS', 'OLD'], deps, previous, now);
+  assert.equal(s.quotes.quotes.VAS.price, 1);
+  assert.equal(s.quotes.quotes.VGS.price, 2);
+  assert.equal(s.quotes.quotes.OLD, undefined);
+  assert.deepEqual(s.news.VGS.items, [{ title: 'VGS' }]);
+  assert.equal(s.news.VAS.fetchedAt, '2026-11-30T00:00:00Z');
+  assert.deepEqual(s.failed, ['OLD: 429']);
 });

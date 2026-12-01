@@ -8,11 +8,11 @@ Australian ETF portfolio tracker. Enter your ASX ETF transactions and see:
 - **Annual return %**: money-weighted annualised return (XIRR) from your actual cash flows
 - **Latest news** for each ETF
 
-Transactions are saved in your browser's local storage, so they are still there when you reopen the app. The server stores nothing; it only serves the page and fetches live prices and news. Clearing your browser's site data deletes your transactions, and they don't sync between browsers or devices.
+Transactions are saved in your browser's local storage, so they are still there when you reopen the app. They are never uploaded: neither the hosted site nor the local server stores them. Only ticker codes are used to look up prices and news. Clearing your browser's site data deletes your transactions, and they don't sync between browsers or devices.
 
 ## Run
 
-Requires Node.js 18 or later. No `npm install` needed (zero dependencies).
+For live prices on any ASX ticker, run it locally. Requires Node.js 18 or later. No `npm install` needed (zero dependencies).
 
 ```sh
 npm start          # http://localhost:3000
@@ -20,6 +20,25 @@ npm test
 ```
 
 Option: `PORT=4000 npm start`.
+
+## Hosted version (GitHub Pages)
+
+Live at **https://gupta-kartik.github.io/etf-portfolio/**.
+
+GitHub Pages only serves static files, so it can't run the Node price and news endpoints, and browsers can't call Yahoo or Google News directly because of CORS. Instead, the workflow in `.github/workflows/pages.yml` runs `scripts/build-pages.js`, which:
+
+- fetches quotes and news for every ticker in `etfs.json` and writes them to `data/quotes.json` and `data/news/<TICKER>.json`
+- publishes those files with the app (`dist/`), so the browser reads them from the same site
+
+The workflow runs on every push to `main`, every 15 minutes during ASX trading hours (Mon to Fri), once each weekday evening, and on demand (**Actions → Deploy to GitHub Pages → Run workflow**). So on the hosted site:
+
+- prices can be up to about 35 minutes old (Yahoo's delay plus the refresh interval), and GitHub can delay scheduled runs
+- news is refreshed about every 3 hours
+- only ETFs listed in `etfs.json` have prices and news. To add one, add its ASX code to `etfs.json` and push to `main`.
+
+If a provider request fails during a build, the last good value from the live site is reused (quotes up to 24 hours old). If fewer than half the quotes load, the build fails and the current site stays up.
+
+To build the static site locally: `node scripts/build-pages.js`, then serve `dist/`.
 
 ## Adding transactions
 

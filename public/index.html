@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ASX ETF Portfolio</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
@@ -69,12 +69,13 @@
   </main>
 
   <footer class="muted">
-    Your transactions are saved only in this browser (local storage); the server stores nothing. Clearing site data removes them.
+    Your transactions are saved only in this browser (local storage); they are never uploaded. Clearing site data removes them.
     Prices from Yahoo Finance (may be delayed ~20 min). News from Google News. Cost base uses the average cost method.
     Annual return is money-weighted (XIRR) and can look extreme for holdings under a year old. Distributions are not included.
   </footer>
-  <script src="/lib/calc.js"></script>
-  <script src="/lib/transactions.js"></script>
-  <script src="/app.js"></script>
+  <script src="lib/calc.js"></script>
+  <script src="lib/data.js"></script>
+  <script src="lib/transactions.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
