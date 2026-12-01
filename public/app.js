@@ -24,6 +24,12 @@ function el(tag, attrs = {}, ...children) {
 
 const data = DataSource.createDataSource(window.fetch.bind(window), document.documentElement.dataset.source);
 
+// Copies column headings onto cells so narrow screens can show each row as a labelled card.
+function labelCells(table) {
+  const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+  table.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((td, i) => { td.dataset.label = heads[i] || ''; }));
+}
+
 function card(label, value, sub, cls) {
   return el('div', { class: 'card' }, el('div', { class: 'label' }, label),
     el('div', { class: `value ${cls || ''}` }, value), el('div', { class: `sub ${cls || ''}` }, sub || ''));
@@ -62,6 +68,7 @@ function renderPortfolio(p) {
   ));
   $('#holdings tbody').replaceChildren(...(rows.length ? rows
     : [el('tr', {}, el('td', { colspan: 10, class: 'muted' }, 'No holdings yet. Add a transaction below.'))]));
+  labelCells($('#holdings'));
 }
 
 function renderTransactions(txs) {
@@ -72,6 +79,7 @@ function renderTransactions(txs) {
   ));
   $('#txs tbody').replaceChildren(...(rows.length ? rows
     : [el('tr', {}, el('td', { colspan: 7, class: 'muted' }, 'No transactions.'))]));
+  labelCells($('#txs'));
 }
 
 async function loadNews(ticker) {

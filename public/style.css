@@ -39,3 +39,24 @@ a { color: var(--text); }
 #news a { text-decoration: none; }
 code { background: var(--panel); padding: 1px 4px; border-radius: 4px; }
 label.wide { grid-column: span 2; }
+
+@media (max-width: 640px) {
+  header { flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+  main { padding: 0 12px; }
+  footer { padding: 16px 12px; }
+  .cards { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cards .card:first-child { grid-column: span 2; }
+  .card { padding: 10px 12px; }
+  .card .value { font-size: 18px; }
+  /* iOS zooms into inputs smaller than 16px */
+  input, select, textarea { font-size: 16px; }
+  table.stack, table.stack tbody, table.stack td { display: block; width: 100%; }
+  table.stack { background: none; border: 0; font-size: 14px; }
+  table.stack thead { display: none; }
+  table.stack tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  table.stack td { border: 0; padding: 0; text-align: left !important; }
+  table.stack td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 11px; }
+  table.stack td:first-child, table.stack td[colspan] { grid-column: 1 / -1; }
+  table.stack td:first-child::before, table.stack td:last-child::before { content: none; }
+  table.stack td:last-child:not(:first-child) { align-self: end; text-align: right !important; }
+}
