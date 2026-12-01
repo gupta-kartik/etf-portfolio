@@ -107,8 +107,17 @@ test('API: transactions persist and portfolio is computed', async (t) => {
 
   const txs = await (await fetch(`${base}/api/transactions`)).json();
   assert.equal(txs.length, 2);
+  await post('/api/transactions', { date: '2024-04-01', ticker: 'VAS', type: 'SELL', units: 15, price: 120 });
+  const buy = txs.find((x) => x.date === '2024-03-01');
+  r = await fetch(`${base}/api/transactions/${buy.id}`, { method: 'DELETE' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /later sell/);
+  const sell = (await (await fetch(`${base}/api/transactions`)).json()).find((x) => x.type === 'SELL');
+  r = await fetch(`${base}/api/transactions/${sell.id}`, { method: 'DELETE' });
+  assert.equal(r.status, 200);
   r = await fetch(`${base}/api/transactions/${txs[0].id}`, { method: 'DELETE' });
   assert.equal(r.status, 200);
+  assert.equal((await (await fetch(`${base}/api/transactions`)).json()).length, 1);
 
   const n = await (await fetch(`${base}/api/news/VAS`)).json();
   assert.equal(n.items[0].title, 'Hello');

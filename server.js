@@ -62,7 +62,11 @@ function createServer(db, deps = market) {
       }
       const del = p.match(/^\/api\/transactions\/(\d+)$/);
       if (del && req.method === 'DELETE') {
-        return db.remove(del[1]) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Not found' });
+        const id = Number(del[1]);
+        const rest = db.list().filter((t) => t.id !== id);
+        const { errors } = computePortfolio(rest, {}, sydneyToday());
+        if (errors.length) throw new Error(`Can't delete: a later sell depends on it (${errors.join('; ')})`);
+        return db.remove(id) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Not found' });
       }
       if (p === '/api/portfolio' && req.method === 'GET') {
         const txs = db.list();

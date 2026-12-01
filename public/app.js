@@ -67,7 +67,7 @@ function renderTransactions(txs) {
     el('td', {}, t.date), el('td', {}, t.ticker), el('td', { class: t.type === 'BUY' ? 'pos' : 'neg' }, t.type),
     el('td', {}, num.format(t.units)), el('td', {}, money(t.price)), el('td', {}, money(t.fees)),
     el('td', {}, money(t.type === 'BUY' ? t.units * t.price + t.fees : t.units * t.price - t.fees)),
-    el('td', {}, el('button', { class: 'link danger', onclick: () => removeTx(t) }, 'Delete')),
+    el('td', {}, el('button', { class: 'link danger', onclick: (ev) => removeTx(t, ev.currentTarget) }, 'Delete')),
   ));
   $('#txs tbody').replaceChildren(...(rows.length ? rows
     : [el('tr', {}, el('td', { colspan: 8, class: 'muted' }, 'No transactions.'))]));
@@ -100,14 +100,25 @@ async function refresh() {
   }
 }
 
-async function removeTx(t) {
-  if (!confirm(`Delete ${t.type} ${t.units} ${t.ticker} on ${t.date}?`)) return;
+// Two-click confirm in the page; native confirm() is blocked in some embedded browsers.
+async function removeTx(t, btn) {
+  if (btn.dataset.armed !== '1') {
+    btn.dataset.armed = '1';
+    btn.textContent = 'Confirm?';
+    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Delete'; }, 4000);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Deleting…';
   try {
     await api(`/api/transactions/${t.id}`, { method: 'DELETE' });
+    $('#txs-msg').textContent = `Deleted ${t.type} ${num.format(t.units)} ${t.ticker} on ${t.date}.`;
+    $('#txs-msg').className = 'msg pos';
   } catch (e) {
-    $('#errors').textContent = e.message;
+    $('#txs-msg').textContent = `Delete failed: ${e.message}`;
+    $('#txs-msg').className = 'msg neg';
   }
-  refresh();
+  await refresh();
 }
 
 $('#tx-form').addEventListener('submit', async (ev) => {
