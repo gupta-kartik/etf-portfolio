@@ -5,11 +5,13 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Refresh ETF prices every 15 minutes across ASX trading hours (AEST/AEDT), Mon–Fri,
-    # plus once in the evening for closing prices and news.
-    - cron: '*/15 23 * * 0-4'
-    - cron: '*/15 0-6 * * 1-5'
-    - cron: '0 9 * * 1-5'
+    # Sydney time, Mon–Fri (DST handled by GitHub): every two hours while the ASX is open
+    # (10:05, 12:05, 14:05), then 16:15, 15 minutes after the 16:00 close.
+    # Minute 5 avoids the top-of-hour rush, when GitHub delays or drops the most scheduled runs.
+    - cron: '5 10-14/2 * * 1-5'
+      timezone: 'Australia/Sydney'
+    - cron: '15 16 * * 1-5'
+      timezone: 'Australia/Sydney'
 
 permissions:
   contents: read

@@ -9,7 +9,7 @@ const asx = require('./asx-etps');
 
 const ROOT = path.join(__dirname, '..');
 const QUOTE_MAX_AGE = 24 * 60 * 60 * 1000;
-const NEWS_MAX_AGE = 3 * 60 * 60 * 1000;
+const NEWS_MAX_AGE = 90 * 60 * 1000;
 
 async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
