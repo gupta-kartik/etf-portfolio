@@ -35,11 +35,11 @@ GitHub Pages only serves static files, so it can't run the Node price and news e
 
 The workflow refreshes quotes:
 
-- every 15 minutes during ASX trading hours, Monday to Friday (10:00 to about 17:45 Sydney time in daylight saving; the schedule is in UTC, so it runs 9:00 to 16:45 in winter)
-- once each weekday evening (after the close)
+- every two hours during ASX trading hours, Monday to Friday, at 10:05, 12:05 and 14:05 Sydney time
+- at 16:15 Sydney time, 15 minutes after the close, for closing prices
 - on every push to `main`, and on demand (**Actions → Deploy to GitHub Pages → Run workflow**)
 
-There are no updates on weekends. Yahoo's prices are about 20 minutes delayed, and GitHub often starts scheduled runs late (sometimes by 30 minutes or more), so during trading hours a price is typically 20 to 50 minutes old. The header shows when the prices you hold were fetched. News is refreshed about every 3 hours.
+The schedule uses Sydney time, so it follows daylight saving. There are no updates on weekends. Yahoo's prices are about 20 minutes delayed, and GitHub runs scheduled workflows on a best-effort basis: runs can start late or, at busy times, be skipped. The header shows when the prices you hold were fetched. News is refreshed on each scheduled run.
 
 If a provider request fails during a build, the last good quote is reused for up to 24 hours, and the page marks it as "price not refreshed since …". If fewer than half the quotes load, the build fails and the current site stays up. A handful of ASX products have no Yahoo quote (mostly the `ETPM*` and `*AI` codes); they show as "not in this site's ETF price list". Codes listed after the latest monthly report appear once the next report is out, or sooner if you add them to `etfs.json`.
 
